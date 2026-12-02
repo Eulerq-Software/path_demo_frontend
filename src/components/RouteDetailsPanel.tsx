@@ -62,16 +62,6 @@ function formatMinutes(value: number): string {
   return `${hours}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
-/**
- * How much longer the real drive is than the straight-line figure the solver
- * optimised against. Worth surfacing: it is the whole reason road routing is
- * here, and it tells an operator how much slack a plan actually has.
- */
-function detourPercent(roadKm: number, straightKm: number): number | null {
-  if (straightKm <= 0) return null;
-  return ((roadKm - straightKm) / straightKm) * 100;
-}
-
 // ─────────────────────────────────────────────────────────────────────────
 // RiderStopsGrid — the draggable "depot → O046 → O032 → … → depot" grid.
 //
@@ -218,7 +208,9 @@ export default function RouteDetailsPanel({
     .filter((entry): entry is RoadRouteEntry => entry?.source === "road");
 
   const totalRoadKm = snapped.reduce((s, e) => s + e.distanceKm, 0);
-  const totalRoadMin = snapped.reduce((s, e) => s + e.durationMin, 0);
+  // Riders drive in parallel, so the longest route determines when the
+  // whole fleet finishes, rather than the sum of every rider's drive time.
+  const maxRoadMin = snapped.reduce((max, e) => Math.max(max, e.durationMin), 0);
   const allSnapped =
     assignments.length > 0 && snapped.length === assignments.length;
   const isRoutingBusy = summaryRoutingPhase === "loading";
@@ -259,10 +251,13 @@ export default function RouteDetailsPanel({
         </div>
 
         <div className="rdp-summary-cell">
-          <span className="rdp-summary-label">Drive Time</span>
+          <span
+            className="rdp-summary-label"
+            title="Longest rider drive time: estimated time until all riders finish their routes, including the return to the depot, assuming they start together."
+          >Total Drive time</span>
           <span className="rdp-summary-value rdp-summary-value--road">
-            {snapped.length > 0 ? (
-              formatMinutes(totalRoadMin)
+            {allSnapped ? (
+              formatMinutes(maxRoadMin)
             ) : (
               <span className="rdp-summary-pending">
                 {isRoutingBusy ? "routing…" : "—"}
@@ -333,15 +328,10 @@ export default function RouteDetailsPanel({
                 : (liveForVehicle ?? assignment);
             const road = isShowingOriginal
               ? roadRoutes?.[assignment.vehicleId]
-              : (liveRoadRoutes?.[assignment.vehicleId] ??
-                roadRoutes?.[assignment.vehicleId]);
+              : (liveRoadRoutes ?? roadRoutes)?.[assignment.vehicleId];
             const isRoadBusyForRow = isShowingOriginal
               ? routingPhase === "loading"
-              : liveRoutingPhase === "loading";
-            const detour =
-              road?.source === "road"
-                ? detourPercent(road.distanceKm, statsSource.totalDistance)
-                : null;
+              : (liveRoadRoutes ? liveRoutingPhase : routingPhase) === "loading";
             // While a re-snap is in flight after a reorder (or on first
             // load), the previous road figures have already been cleared
             // but the fresh ones haven't landed yet — show a loading
@@ -516,8 +506,8 @@ export default function RouteDetailsPanel({
                           ) : dragEnabled ? (
                             <>
                               Drag a stop to reorder — see the effect on the
-                              map and in the solver comparison below. These
-                              figures stay as the solver reported them.
+                              map and in the solver comparison below. Distance
+                              and time update when the new road route is ready.
                             </>
                           ) : (
                             <>
@@ -529,53 +519,7 @@ export default function RouteDetailsPanel({
                       )}
                     </div>
 
-                    {/* On-road figures, kept visually distinct from the solver's
-                        own straight-line numbers below so the two are never
-                        confused for each other. */}
-                    <div className="rdp-row-road">
-                      {road?.source === "road" ? (
-                        <>
-                          <span className="rdp-road-tag">ROAD</span>
-                          <strong>{formatKm(road.distanceKm)} km</strong>
-                          <span className="rdp-row-sep">·</span>
-                          <span>~{formatMinutes(road.durationMin)}</span>
-                          {detour !== null && detour > 0.5 && (
-                            <span
-                              className="rdp-detour"
-                              title="How much longer the real drive is than the solver's straight-line distance"
-                            >
-                              +{detour.toFixed(0)}% vs direct
-                            </span>
-                          )}
-                        </>
-                      ) : road?.source === "straight" ? (
-                        <span className="rdp-road-unavailable">
-                          road route unavailable — straight-line estimate
-                        </span>
-                      ) : (
-                        <span className="rdp-road-pending">
-                          <span className="rdp-road-pending-dot" />
-                          snapping to roads…
-                        </span>
-                      )}
-                    </div>
 
-                    <div className="rdp-row-stats">
-                      <span>
-                        Direct:{" "}
-                        <strong>{formatKm(statsSource.totalDistance)} km</strong>
-                      </span>
-                      <span className="rdp-row-sep">·</span>
-                      <span
-                        className={assignment.isOverCapacity ? "rdp-load--over" : ""}
-                      >
-                        Load:{" "}
-                        <strong>
-                          {formatLoad(statsSource.totalLoad)} /{" "}
-                          {formatLoad(assignment.capacity)} kg
-                        </strong>
-                      </span>
-                    </div>
                   </div>
                 )}
               </div>

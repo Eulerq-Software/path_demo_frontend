@@ -1,0 +1,308 @@
+.path-upload-dialog {
+  width: calc(100% - 2rem);
+  max-width: 680px;
+  max-height: 85dvh;
+  overflow-y: auto;
+  margin: auto;
+  padding: 24px;
+  border: 1px solid #263851;
+  border-radius: 16px;
+  background: #101e32;
+  color: #dce6f2;
+  box-shadow: 0 24px 100px #0008;
+  font-family: inherit;
+}
+.path-upload-dialog::backdrop {
+  background: #000b;
+  backdrop-filter: blur(6px);
+}
+.path-upload-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.path-upload-header h2 {
+  flex: 1;
+  font-size: 18px;
+  font-weight: 700;
+  margin: 0;
+}
+.path-upload-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #334760;
+  border-radius: 8px;
+  background: #15253b;
+  color: #dce6f2;
+  padding: 8px 12px;
+  font-size: 13px;
+  cursor: pointer;
+}
+.path-upload-button:hover {
+  border-color: #2dd4bf;
+}
+.path-upload-button:focus-visible {
+  outline: 2px solid #2dd4bf;
+  outline-offset: 2px;
+}
+.path-upload-button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.path-upload-guide {
+  border-color: #2dd4bf40;
+  background: #2dd4bf0c;
+  color: #5eead4;
+}
+.path-upload-intro,
+.path-upload-dialog p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #9aafc7;
+  margin: 8px 0 16px;
+}
+.path-upload-dropzone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  padding: 28px 20px;
+  text-align: center;
+  border: 1px dashed #48607b;
+  border-radius: 12px;
+  background: #0a162880;
+  cursor: pointer;
+}
+.path-upload-dropzone:hover,
+.path-upload-dropzone:focus-within,
+.path-upload-dropzone.is-dragging {
+  border-color: #2dd4bf;
+  background: #2dd4bf0c;
+}
+.path-upload-dropzone:focus-within {
+  outline: 2px solid #2dd4bf;
+  outline-offset: 3px;
+}
+.path-upload-dropzone strong {
+  font-size: 16px;
+  color: #f1f5f9;
+}
+.path-upload-dropzone span,
+.path-upload-dropzone small {
+  color: #94a3b8;
+  font-size: 13px;
+}
+.path-upload-dropzone u {
+  color: #5eead4;
+}
+.path-upload-dropzone small {
+  margin-top: 12px;
+  font-size: 12px;
+}
+.path-upload-icon {
+  display: inline-flex;
+  padding: 14px;
+  margin-bottom: 10px;
+  border: 1px solid #2dd4bf30;
+  border-radius: 14px;
+  background: #2dd4bf0d;
+  color: #5eead4 !important;
+}
+.path-upload-dropzone input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.path-upload-dropzone.is-busy,
+.path-upload-dropzone input:disabled {
+  cursor: wait;
+}
+.path-upload-templates {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+  border: 1px solid #283b54;
+  border-radius: 12px;
+  background: #07122170;
+  padding: 16px;
+}
+.path-upload-templates > svg {
+  color: #5eead4;
+  flex-shrink: 0;
+}
+.path-upload-templates strong {
+  font-size: 13px;
+}
+.path-upload-templates p {
+  font-size: 12px;
+  margin: 4px 0 12px;
+}
+.path-upload-formats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.path-upload-error {
+  margin-top: 16px;
+  padding: 14px;
+  border: 1px solid #f871714d;
+  border-radius: 12px;
+  background: #f871710d;
+  color: #fca5a5;
+  font-size: 13px;
+}
+.path-upload-error p,
+.path-upload-error small {
+  color: #fca5a5;
+  margin: 5px 0;
+  font-size: 12px;
+}
+.path-upload-status {
+  color: #5eead4 !important;
+}
+.path-upload-footnote {
+  margin-bottom: 0 !important;
+  font-size: 12px !important;
+}
+.path-upload-guide-body ol {
+  padding-left: 22px;
+}
+.path-upload-guide-body li {
+  padding-left: 8px;
+  margin: 12px 0;
+}
+.path-upload-guide-body strong {
+  color: #dce6f2;
+}
+.path-upload-guide-body section,
+.path-upload-guide-body details {
+  margin: 12px 0;
+  border: 1px solid #283b54;
+  border-radius: 12px;
+  background: #07122170;
+  padding: 16px;
+}
+.path-upload-guide-body h3,
+.path-upload-guide-body summary {
+  font-size: 14px;
+  font-weight: 600;
+  color: #5eead4;
+}
+.path-upload-guide-body summary {
+  cursor: pointer;
+}
+.path-upload-guide-body pre {
+  overflow: auto;
+  padding: 12px;
+  background: #050e1c;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.path-upload-primary {
+  background: #2dd4bf;
+  color: #05251c;
+  font-weight: 600;
+}
+.path-upload-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #334760;
+  border-radius: 8px;
+  background: #1a293e;
+  color: #e2e8f0;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 10px;
+}
+.path-upload-trigger:hover {
+  border-color: #2dd4bf;
+}
+.path-upload-trigger:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.path-upload-summary {
+  padding: 16px;
+  border: 1px solid #2dd4bf30;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2dd4bf0b, #0a162870);
+  font-size: 12px;
+  color: #94a3b8;
+}
+.path-upload-summary strong {
+  color: #e2e8f0;
+}
+.path-upload-summary .verified {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #5eead4;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 10px;
+}
+.path-upload-filename {
+  overflow-wrap: anywhere;
+  color: #e2e8f0;
+  font-size: 13px;
+}
+.path-dataset-counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid #2dd4bf20;
+  border-radius: 8px;
+  margin: 12px 0;
+  background: #07122155;
+}
+.path-dataset-counts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px;
+}
+.path-dataset-counts > div + div {
+  border-left: 1px solid #2dd4bf20;
+}
+.path-dataset-counts strong {
+  font-size: 22px;
+  line-height: 1.1;
+}
+.path-input-divider {
+  text-align: center;
+  font-size: 11px;
+  color: #7c92ae;
+  letter-spacing: 0.1em;
+}
+.path-upload-summary p {
+  margin-top: 8px;
+  line-height: 1.6;
+}
+.path-upload-summary .path-upload-error {
+  margin-top: 10px;
+}
+@media (max-width: 540px) {
+  .path-upload-dialog {
+    padding: 16px;
+  }
+  .path-upload-header {
+    flex-wrap: wrap;
+  }
+  .path-upload-header h2 {
+    flex-basis: 100%;
+  }
+}

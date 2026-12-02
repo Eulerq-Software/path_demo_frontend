@@ -7,6 +7,7 @@ import App from "./App";
 
 import "./index.css";
 import "./App.css";
+import "./Styling/Polish.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

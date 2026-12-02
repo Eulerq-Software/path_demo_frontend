@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useState, type InputHTMLAttributes } from "react";
+import { APP_CONFIG } from "../config";
 import "../Styling/Mode.css";
 
 import {
@@ -17,11 +18,12 @@ import {
 } from "react-icons/ri";
 
 import ExcelUploadModal from "./ExcelUploadModal";
-
+import { Check, FileSpreadsheet, Upload } from "lucide-react";
 import {
-  parseLocationFile,
-  buildInstanceFromLocations,
-} from "../utils/excelParser";
+  parseDatasetFile,
+  prepareDataset,
+  type Dataset,
+} from "../utils/datasetImport";
 
 import { useComparisonStore } from "../state/useComparisonStore";
 
@@ -44,10 +46,10 @@ const DEPOT_LABEL = "Bangalore (Center)";
 const DEPOT_LAT = 12.9716;
 const DEPOT_LNG = 77.5946;
 
-const ORDERS_MIN = 20;
-const ORDERS_MAX = 1000;
-const RIDERS_MIN = 5;
-const RIDERS_MAX = 50;
+const ORDERS_MIN = APP_CONFIG.MIN_PICKUPS;
+const ORDERS_MAX = APP_CONFIG.MAX_PICKUPS;
+const RIDERS_MIN = APP_CONFIG.MIN_VEHICLES;
+const RIDERS_MAX = APP_CONFIG.MAX_VEHICLES;
 const TIME_MIN = 1;
 const TIME_MAX = 12;
 
@@ -109,9 +111,32 @@ type FieldErrors = {
   load?: string;
 };
 
+// Keep an empty edit separate from the committed numeric setting. Leaving
+// an empty field restores its previous value instead of committing zero.
+function NumberInput({ value, onChange, onBlur, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+  const [isEmpty, setIsEmpty] = useState(false);
+
+  return (
+    <input
+      {...props}
+      type="number"
+      value={isEmpty ? "" : value}
+      onChange={(event) => {
+        const empty = event.target.value === "";
+        setIsEmpty(empty);
+        if (!empty) onChange?.(event);
+      }}
+      onBlur={(event) => {
+        setIsEmpty(false);
+        onBlur?.(event);
+      }}
+    />
+  );
+}
+
 function randomInRange(min: number, max: number): number {
   if (max <= min) return min;
-  return Math.round((min + Math.random() * (max - min)) * 10) / 10;
+  return min + Math.floor(Math.random() * (max - min + 1));
 }
 
 function buildRangeValues(count: number, min: number, max: number): number[] {
@@ -243,6 +268,9 @@ export default function Mode({
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const [isParsing, setIsParsing] = useState(false);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [uploadedDataset, setUploadedDataset] = useState<Dataset | null>(null);
+  const [uploadInvalid, setUploadInvalid] = useState(false);
+  const [datasetError, setDatasetError] = useState("");
 
   const optimizationMode = useComparisonStore((s) => s.optimizationMode);
   const setOptimizationMode = useComparisonStore((s) => s.setOptimizationMode);
@@ -253,8 +281,12 @@ export default function Mode({
   const [numOrders, setNumOrders] = useState(20);
   const [numRiders, setNumRiders] = useState(5);
   const [availableTimeHours, setAvailableTimeHours] = useState(4);
-  const [capacityMin, setCapacityMin] = useState(activeVehicleConfig.capacityKg);
-  const [capacityMax, setCapacityMax] = useState(activeVehicleConfig.capacityKg);
+  const [capacityMin, setCapacityMin] = useState(
+    activeVehicleConfig.capacityKg,
+  );
+  const [capacityMax, setCapacityMax] = useState(
+    activeVehicleConfig.capacityKg,
+  );
   const [loadMin, setLoadMin] = useState(activeVehicleConfig.loadMin);
   const [loadMax, setLoadMax] = useState(activeVehicleConfig.loadMax);
   const [customCapacityEnabled, setCustomCapacityEnabled] = useState(false);
@@ -305,7 +337,11 @@ export default function Mode({
   function validate(): FieldErrors {
     const next: FieldErrors = {};
 
-    if (numOrders < ORDERS_MIN || numOrders > ORDERS_MAX) {
+    if (
+      !Number.isInteger(numOrders) ||
+      numOrders < ORDERS_MIN ||
+      numOrders > ORDERS_MAX
+    ) {
       next.orders = `Enter a value between ${ORDERS_MIN} and ${ORDERS_MAX}.`;
     }
 
@@ -314,16 +350,20 @@ export default function Mode({
         next.availableTime = `Enter a value between ${TIME_MIN} and ${TIME_MAX}.`;
       }
     } else {
-      if (numRiders < RIDERS_MIN || numRiders > RIDERS_MAX) {
+      if (
+        !Number.isInteger(numRiders) ||
+        numRiders < RIDERS_MIN ||
+        numRiders > RIDERS_MAX
+      ) {
         next.riders = `Enter a value between ${RIDERS_MIN} and ${RIDERS_MAX}.`;
       }
     }
 
-    if (capacityMin <= 0 || capacityMax < capacityMin) {
-      next.capacity = "Capacity range is invalid.";
+    if (!Number.isInteger(capacityMin) || !Number.isInteger(capacityMax) || capacityMin <= 0 || capacityMax < capacityMin) {
+      next.capacity = "Capacity range must contain positive whole numbers.";
     }
-    if (loadMin <= 0 || loadMax < loadMin) {
-      next.load = "Weight range is invalid.";
+    if (!Number.isInteger(loadMin) || !Number.isInteger(loadMax) || loadMin <= 0 || loadMax < loadMin) {
+      next.load = "Weight range must contain positive whole numbers.";
     }
 
     return next;
@@ -341,6 +381,10 @@ export default function Mode({
     const fieldErrors = validate();
     setErrors(fieldErrors);
     if (Object.keys(fieldErrors).length > 0) return;
+    setUploadedDataset(null);
+    setUploadedFile(null);
+    setUploadInvalid(false);
+    setDatasetError("");
 
     if (isRidersMode) {
       // /solve/sizing takes a single homogeneous capacity, not a per-vehicle
@@ -349,7 +393,7 @@ export default function Mode({
       const sizingParams: GenerateSizingParams = {
         numPickups: numOrders,
         pickupLoad: buildRangeValues(numOrders, loadMin, loadMax),
-        vehicleCapacity: averageCapacity,
+        vehicleCapacity: Math.round(averageCapacity),
         maxRouteTimeSeconds: availableTimeHours * 3600,
       };
 
@@ -375,51 +419,53 @@ export default function Mode({
 
   async function handleFileUpload(file: File) {
     if (isParsing || isRunning) return;
-
     setIsParsing(true);
-
+    setUploadInvalid(true);
+    setDatasetError("");
     try {
-      const { depot, locations, warnings, fatalError } =
-        await parseLocationFile(file);
-
-      if (fatalError) {
-        console.error("[Mode] Upload error:", fatalError);
-        setUploadModalOpen(false);
-        return;
-      }
-
-      if (!depot || locations.length === 0) {
-        console.error("[Mode] No valid locations found.", warnings);
-        setUploadModalOpen(false);
-        return;
-      }
-
-      const { nodes, instance, errors } = buildInstanceFromLocations(
-        locations,
-        numRiders,
+      const dataset = await parseDatasetFile(file);
+      const result = prepareDataset(
+        dataset,
+        optimizationMode,
         averageCapacity,
-        depot,
+        availableTimeHours * 3600,
       );
-
-      const result: ExcelParseResult = {
-        nodes,
-        instance,
-        errors,
-      };
-
       onUploadParsed(result);
-
+      setUploadedDataset(dataset);
       setUploadedFile(file);
+      setNumOrders(dataset.orders.length);
+      setNumRiders(dataset.riders.length);
+      setUploadInvalid(false);
       setUploadModalOpen(false);
-
-      if (warnings.length > 0) {
-        console.warn("[Mode] Upload warnings:", warnings);
-      }
     } catch (error) {
-      console.error("[Mode] Failed to parse uploaded file:", error);
-      setUploadModalOpen(false);
+      setDatasetError(
+        error instanceof Error ? error.message : "Could not read the file.",
+      );
+      throw error;
     } finally {
       setIsParsing(false);
+    }
+  }
+
+  function changeOptimizationMode(mode: "distance" | "riders") {
+    setOptimizationMode(mode);
+    if (!uploadedDataset || uploadInvalid) return;
+    try {
+      const result = prepareDataset(
+        uploadedDataset,
+        mode,
+        averageCapacity,
+        availableTimeHours * 3600,
+      );
+      onUploadParsed(result);
+      setDatasetError("");
+      setUploadInvalid(false);
+    } catch (error) {
+      setDatasetError(
+        error instanceof Error
+          ? error.message
+          : "Dataset is not valid for this mode.",
+      );
     }
   }
 
@@ -430,11 +476,35 @@ export default function Mode({
    */
 
   function handleRunComparison() {
-    if (isRunning || !hasGenerated) return;
-
+    if (
+      isRunning ||
+      isParsing ||
+      (!hasGenerated && !uploadedDataset) ||
+      uploadInvalid
+    )
+      return;
+    if (uploadedDataset) {
+      try {
+        onUploadParsed(
+          prepareDataset(
+            uploadedDataset,
+            optimizationMode,
+            averageCapacity,
+            availableTimeHours * 3600,
+          ),
+        );
+        setDatasetError("");
+      } catch (error) {
+        setDatasetError(
+          error instanceof Error
+            ? error.message
+            : "Check your dataset settings.",
+        );
+        return;
+      }
+    }
     onRunComparison();
   }
-
 
   return (
     <>
@@ -446,10 +516,11 @@ export default function Mode({
           }
         }}
         onUpload={handleFileUpload}
+        onInvalid={() => setUploadInvalid(true)}
         isParsing={isParsing}
       />
 
-       <aside className="mode-sidebar">
+      <aside className="mode-sidebar">
         {/* <div className="mode-header">
          <span className="mode-header-title">Inputs &amp; Configuration</span> 
           <button
@@ -464,6 +535,61 @@ export default function Mode({
         </div> */}
 
         <div className="mode-body">
+          <div className="mode-field-group">
+            <span className="mode-section-label">Input Data</span>
+            <button
+              type="button"
+              className="path-upload-trigger"
+              disabled={isRunning || isParsing}
+              onClick={() => setUploadModalOpen(true)}
+            >
+              <Upload size={16} />
+              {uploadedDataset
+                ? "Replace uploaded data"
+                : "Upload Excel / CSV / JSON"}
+            </button>
+            {uploadedDataset && (
+              <div className="path-upload-summary">
+                <div className="verified">
+                  <Check size={14} />
+                  {uploadInvalid ? "Upload needs attention" : "File verified"}
+                </div>
+                <div className="path-upload-filename">
+                  <FileSpreadsheet size={16} className="inline mr-2" />
+                  {uploadedFile?.name}
+                </div>
+                <div className="path-dataset-counts">
+                  <div>
+                    <strong>
+                      {isRidersMode ? "Auto" : uploadedDataset.riders.length}
+                    </strong>
+                    <span>Riders</span>
+                  </div>
+                  <div>
+                    <strong>{uploadedDataset.orders.length}</strong>
+                    <span>Orders</span>
+                  </div>
+                </div>
+                <p>
+                  Uploaded depot, locations and weights replace random inputs.{" "}
+                  {isRidersMode
+                    ? "Shared capacity and available time come from the settings below."
+                    : "Rider capacities come from your file."}
+                </p>
+                {datasetError && (
+                  <div role="alert" className="path-upload-error">
+                    {datasetError}
+                  </div>
+                )}
+              </div>
+            )}
+            {uploadInvalid && !uploadedDataset && (
+              <div role="alert" className="path-upload-error">
+                Upload a valid dataset or generate a new instance before
+                optimizing.
+              </div>
+            )}
+          </div>
           <div className="mode-field-group">
             <span className="mode-section-label">Vehicle Type</span>
             <div className="mode-vehicle-toggle">
@@ -504,7 +630,7 @@ export default function Mode({
                     ? "mode-optimization-card--active"
                     : ""
                 }`}
-                onClick={() => setOptimizationMode("distance")}
+                onClick={() => changeOptimizationMode("distance")}
               >
                 <span className="mode-optimization-index">1</span>
                 <RiRouteLine className="mode-optimization-icon" />
@@ -523,13 +649,11 @@ export default function Mode({
                     ? "mode-optimization-card--active"
                     : ""
                 }`}
-                onClick={() => setOptimizationMode("riders")}
+                onClick={() => changeOptimizationMode("riders")}
               >
                 <span className="mode-optimization-index">2</span>
                 <RiTeamLine className="mode-optimization-icon" />
-                <span className="mode-optimization-title">
-                  Minimum Riders
-                </span>
+                <span className="mode-optimization-title">Minimum Riders</span>
                 <span className="mode-optimization-subtitle">
                   Minimize Number of Riders
                 </span>
@@ -547,10 +671,11 @@ export default function Mode({
                   ({ORDERS_MIN} - {ORDERS_MAX})
                 </span>
               </div>
-              <input
+              <NumberInput
                 type="number"
                 className={`field-input ${errors.orders ? "has-error" : ""}`}
                 value={numOrders}
+                disabled={!!uploadedDataset}
                 min={ORDERS_MIN}
                 max={ORDERS_MAX}
                 onChange={(e) => setNumOrders(Number(e.target.value) || 0)}
@@ -569,7 +694,7 @@ export default function Mode({
                   </span>
                 </div>
                 <div className="mode-time-row">
-                  <input
+                  <NumberInput
                     type="number"
                     className={`field-input ${
                       errors.availableTime ? "has-error" : ""
@@ -601,10 +726,11 @@ export default function Mode({
                     ({RIDERS_MIN} - {RIDERS_MAX})
                   </span>
                 </div>
-                <input
+                <NumberInput
                   type="number"
                   className={`field-input ${errors.riders ? "has-error" : ""}`}
                   value={numRiders}
+                  disabled={!!uploadedDataset}
                   min={RIDERS_MIN}
                   max={RIDERS_MAX}
                   onChange={(e) => setNumRiders(Number(e.target.value) || 0)}
@@ -620,11 +746,14 @@ export default function Mode({
               <div className="mode-select-wrap">
                 <RiMapPin2Line className="mode-select-icon" />
                 <select className="field-input mode-select" value={0} disabled>
-                  <option value={0}>{DEPOT_LABEL}</option>
+                  <option value={0}>
+                    {uploadedDataset ? uploadedDataset.depot.id : DEPOT_LABEL}
+                  </option>
                 </select>
               </div>
               <span className="mode-field-subtext">
-                {DEPOT_LAT}, {DEPOT_LNG}
+                {uploadedDataset ? uploadedDataset.depot.lat : DEPOT_LAT},{" "}
+                {uploadedDataset ? uploadedDataset.depot.lon : DEPOT_LNG}
               </span>
             </div>
 
@@ -632,224 +761,226 @@ export default function Mode({
               <div className="mode-info-banner">
                 <RiInformationLine className="mode-info-banner-icon" />
                 <span>
-                  The system will determine the minimum number of riders
-                  required to complete all deliveries within the available
-                  time.
+                  Find the minimum riders whose individual routes fit within
+                  this window, including the return to the depot. Riders travel
+                  in parallel. Pickup and service time are not included.
                 </span>
               </div>
             )}
           </div>
 
-          <CollapsibleSection
-            title="Rider Capacity"
-            open={riderSettingsOpen}
-            onToggle={() => setRiderSettingsOpen((v) => !v)}
-          >
-            <div className="mode-field-row mode-toggle-row">
-              <div className="mode-field-row">
-                <span className="field-label">Custom Capacity</span>
-                <RiInformationLine
-                  className="mode-info-icon"
-                  title="Override the vehicle type's fixed capacity with your own range."
-                />
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={customCapacityEnabled}
-                className={`mode-toggle-switch ${
-                  customCapacityEnabled ? "mode-toggle-switch--on" : ""
-                }`}
-                onClick={handleToggleCustomCapacity}
-              >
-                <span className="mode-toggle-thumb" />
-              </button>
-            </div>
-
-            {/* Keyed so React remounts on swap — replays the fade/slide-in
-                instead of the new panel just popping into place. */}
-            {customCapacityEnabled ? (
-              <div key="custom" className="mode-capacity-panel">
-                <span className="field-label">Capacity Range (kg)</span>
-                <div className="mode-range-row">
-                  <input
-                    type="number"
-                    className="field-input mode-range-input"
-                    value={capacityMin}
-                    min={CAPACITY_FLOOR}
-                    max={capacityMax}
-                    onChange={(e) => {
-                      const raw = Number(e.target.value) || CAPACITY_FLOOR;
-                      setCapacityMin(
-                        Math.min(Math.max(raw, CAPACITY_FLOOR), capacityMax),
-                      );
-                    }}
-                  />
-                  <RangeSlider
-                    min={CAPACITY_FLOOR}
-                    max={CAPACITY_CEIL}
-                    valueMin={capacityMin}
-                    valueMax={capacityMax}
-                    onChange={(nextMin, nextMax) => {
-                      setCapacityMin(nextMin);
-                      setCapacityMax(nextMax);
-                    }}
-                  />
-                  <input
-                    type="number"
-                    className="field-input mode-range-input"
-                    value={capacityMax}
-                    min={capacityMin}
-                    max={CAPACITY_CEIL}
-                    onChange={(e) => {
-                      const raw = Number(e.target.value) || CAPACITY_CEIL;
-                      setCapacityMax(
-                        Math.max(Math.min(raw, CAPACITY_CEIL), capacityMin),
-                      );
-                    }}
+          {(!uploadedDataset || isRidersMode) && (
+            <CollapsibleSection
+              title="Rider Capacity"
+              open={riderSettingsOpen}
+              onToggle={() => setRiderSettingsOpen((v) => !v)}
+            >
+              <div className="mode-field-row mode-toggle-row">
+                <div className="mode-field-row">
+                  <span className="field-label">Custom Capacity</span>
+                  <RiInformationLine
+                    className="mode-info-icon"
+                    title="Override the vehicle type's fixed capacity with your own range."
                   />
                 </div>
-                {errors.capacity && (
-                  <span className="field-error">{errors.capacity}</span>
-                )}
-                <span className="mode-field-subtext">
-                  Average Capacity: {averageCapacity.toFixed(1)} kg
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={customCapacityEnabled}
+                  className={`mode-toggle-switch ${
+                    customCapacityEnabled ? "mode-toggle-switch--on" : ""
+                  }`}
+                  onClick={handleToggleCustomCapacity}
+                >
+                  <span className="mode-toggle-thumb" />
+                </button>
+              </div>
+
+              {/* Keyed so React remounts on swap — replays the fade/slide-in
+                instead of the new panel just popping into place. */}
+              {customCapacityEnabled ? (
+                <div key="custom" className="mode-capacity-panel">
+                  <span className="field-label">Capacity Range (kg)</span>
+                  <div className="mode-range-row">
+                    <NumberInput
+                      type="number"
+                      className="field-input mode-range-input"
+                      value={capacityMin}
+                      min={CAPACITY_FLOOR}
+                      max={capacityMax}
+                      onChange={(e) => {
+                        const raw = Math.round(Number(e.target.value)) || CAPACITY_FLOOR;
+                        setCapacityMin(
+                          Math.min(Math.max(raw, CAPACITY_FLOOR), capacityMax),
+                        );
+                      }}
+                    />
+                    <RangeSlider
+                      min={CAPACITY_FLOOR}
+                      max={CAPACITY_CEIL}
+                      valueMin={capacityMin}
+                      valueMax={capacityMax}
+                      onChange={(nextMin, nextMax) => {
+                        setCapacityMin(nextMin);
+                        setCapacityMax(nextMax);
+                      }}
+                    />
+                    <NumberInput
+                      type="number"
+                      className="field-input mode-range-input"
+                      value={capacityMax}
+                      min={capacityMin}
+                      max={CAPACITY_CEIL}
+                      onChange={(e) => {
+                        const raw = Math.round(Number(e.target.value)) || CAPACITY_CEIL;
+                        setCapacityMax(
+                          Math.max(Math.min(raw, CAPACITY_CEIL), capacityMin),
+                        );
+                      }}
+                    />
+                  </div>
+                  {errors.capacity && (
+                    <span className="field-error">{errors.capacity}</span>
+                  )}
+                  <span className="mode-field-subtext">
+                    Average Capacity: {averageCapacity.toFixed(1)} kg
+                  </span>
+                </div>
+              ) : (
+                <div key="fixed" className="mode-capacity-panel">
+                  <span className="field-label">Capacity per Rider</span>
+                  <div className="mode-fixed-capacity">
+                    <div className="mode-fixed-capacity-icon">
+                      <RiWeightLine />
+                    </div>
+                    <div className="mode-fixed-capacity-body">
+                      <span className="mode-fixed-capacity-value">
+                        {activeVehicleConfig.capacityKg}
+                        <span className="mode-fixed-capacity-unit"> kg</span>
+                      </span>
+                      <span className="mode-fixed-capacity-note">
+                        Fixed for {activeVehicleConfig.label}s — turn on Custom
+                        Capacity to set your own range.
+                      </span>
+                    </div>
+                  </div>
+                  {errors.capacity && (
+                    <span className="field-error">{errors.capacity}</span>
+                  )}
+                </div>
+              )}
+            </CollapsibleSection>
+          )}
+
+          {!uploadedDataset && (
+            <CollapsibleSection
+              title="Order Settings"
+              open={orderSettingsOpen}
+              onToggle={() => setOrderSettingsOpen((v) => !v)}
+            >
+              <div className="mode-field-row">
+                <span className="field-label">Order Weight Range (kg)</span>
+                <span className="mode-field-hint">
+                  ({activeVehicleConfig.loadMin} - {activeVehicleConfig.loadMax}
+                  , {activeVehicleConfig.label})
                 </span>
               </div>
-            ) : (
-              <div key="fixed" className="mode-capacity-panel">
-                <span className="field-label">Capacity per Rider</span>
-                <div className="mode-fixed-capacity">
-                  <div className="mode-fixed-capacity-icon">
-                    <RiWeightLine />
-                  </div>
-                  <div className="mode-fixed-capacity-body">
-                    <span className="mode-fixed-capacity-value">
-                      {activeVehicleConfig.capacityKg}
-                      <span className="mode-fixed-capacity-unit"> kg</span>
-                    </span>
-                    <span className="mode-fixed-capacity-note">
-                      Fixed for {activeVehicleConfig.label}s — turn on
-                      Custom Capacity to set your own range.
-                    </span>
-                  </div>
-                </div>
-                {errors.capacity && (
-                  <span className="field-error">{errors.capacity}</span>
-                )}
+              <div className="mode-range-row">
+                <NumberInput
+                  type="number"
+                  className="field-input mode-range-input"
+                  value={loadMin}
+                  min={activeVehicleConfig.loadMin}
+                  max={loadMax}
+                  onChange={(e) => {
+                    const raw =
+                      Math.round(Number(e.target.value)) || activeVehicleConfig.loadMin;
+                    setLoadMin(
+                      Math.min(
+                        Math.max(raw, activeVehicleConfig.loadMin),
+                        loadMax,
+                      ),
+                    );
+                  }}
+                />
+                <RangeSlider
+                  min={activeVehicleConfig.loadMin}
+                  max={activeVehicleConfig.loadMax}
+                  valueMin={loadMin}
+                  valueMax={loadMax}
+                  onChange={(nextMin, nextMax) => {
+                    setLoadMin(nextMin);
+                    setLoadMax(nextMax);
+                  }}
+                />
+                <NumberInput
+                  type="number"
+                  className="field-input mode-range-input"
+                  value={loadMax}
+                  min={loadMin}
+                  max={activeVehicleConfig.loadMax}
+                  onChange={(e) => {
+                    const raw =
+                      Math.round(Number(e.target.value)) || activeVehicleConfig.loadMax;
+                    setLoadMax(
+                      Math.max(
+                        Math.min(raw, activeVehicleConfig.loadMax),
+                        loadMin,
+                      ),
+                    );
+                  }}
+                />
               </div>
-            )}
-          </CollapsibleSection>
-
-          <CollapsibleSection
-            title="Order Settings"
-            open={orderSettingsOpen}
-            onToggle={() => setOrderSettingsOpen((v) => !v)}
-          >
-            <div className="mode-field-row">
-              <span className="field-label">Order Weight Range (kg)</span>
-              <span className="mode-field-hint">
-                ({activeVehicleConfig.loadMin} - {activeVehicleConfig.loadMax}
-                , {activeVehicleConfig.label})
+              {errors.load && (
+                <span className="field-error">{errors.load}</span>
+              )}
+              <span className="mode-field-subtext">
+                Average Weight: {averageLoad.toFixed(1)} kg
               </span>
-            </div>
-            <div className="mode-range-row">
-              <input
-                type="number"
-                className="field-input mode-range-input"
-                value={loadMin}
-                min={activeVehicleConfig.loadMin}
-                max={loadMax}
-                onChange={(e) => {
-                  const raw = Number(e.target.value) || activeVehicleConfig.loadMin;
-                  setLoadMin(
-                    Math.min(
-                      Math.max(raw, activeVehicleConfig.loadMin),
-                      loadMax,
-                    ),
-                  );
-                }}
-              />
-              <RangeSlider
-                min={activeVehicleConfig.loadMin}
-                max={activeVehicleConfig.loadMax}
-                valueMin={loadMin}
-                valueMax={loadMax}
-                onChange={(nextMin, nextMax) => {
-                  setLoadMin(nextMin);
-                  setLoadMax(nextMax);
-                }}
-              />
-              <input
-                type="number"
-                className="field-input mode-range-input"
-                value={loadMax}
-                min={loadMin}
-                max={activeVehicleConfig.loadMax}
-                onChange={(e) => {
-                  const raw = Number(e.target.value) || activeVehicleConfig.loadMax;
-                  setLoadMax(
-                    Math.max(
-                      Math.min(raw, activeVehicleConfig.loadMax),
-                      loadMin,
-                    ),
-                  );
-                }}
-              />
-            </div>
-            {errors.load && (
-              <span className="field-error">{errors.load}</span>
-            )}
-            <span className="mode-field-subtext">
-              Average Weight: {averageLoad.toFixed(1)} kg
-            </span>
-          </CollapsibleSection>
+            </CollapsibleSection>
+          )}
         </div>
 
         <div className="mode-actions">
-          {/* Upload */}
-          {/* <button
-            type="button"
-            className={`btn-action btn-upload${
-              uploadedFile ? " btn-upload--active" : ""
-            }`}
-            onClick={() => setUploadModalOpen(true)}
-            disabled={isRunning || isParsing}
-            title={uploadedFile ? uploadedFile.name : "Upload an Excel or CSV file"}
-          > */}
-            {/* <RiUploadCloud2Line className="btn-icon" />
-            <span>
-              {isParsing
-                ? "Parsing..."
-                : uploadedFile
-                  ? "Uploaded"
-                  : "Upload Excel / CSV"}
-            </span>
-          </button> */}
-
           {/* Generate */}
           <button
             type="button"
             className="btn-action btn-generate-instance"
             onClick={handleGenerate}
-            disabled={isRunning}
+            disabled={isRunning || isParsing}
           >
             <RiFlashlightLine className="btn-icon" />
-            <span>Generate Instance</span>
+            <span>
+              {uploadedDataset
+                ? "Replace with generated data"
+                : "Generate Instance"}
+            </span>
           </button>
 
           {/* Run Comparison */}
           <button
             type="button"
             className={`btn-run-comparison${
-              !hasGenerated || isRunning ? " btn-run--disabled" : ""
+              (!hasGenerated && !uploadedDataset) ||
+              isRunning ||
+              isParsing ||
+              uploadInvalid
+                ? " btn-run--disabled"
+                : ""
             }`}
             onClick={handleRunComparison}
-            disabled={!hasGenerated || isRunning}
+            disabled={
+              (!hasGenerated && !uploadedDataset) ||
+              isRunning ||
+              isParsing ||
+              uploadInvalid
+            }
           >
             <RiPlayCircleLine className="run-icon" />
             <span>
-              {isRunning ? "Running Comparison..." : "Optimize (Compare Solvers)"}
+              {isRunning
+                ? "Running Comparison..."
+                : "Optimize (Compare Solvers)"}
             </span>
           </button>
         </div>

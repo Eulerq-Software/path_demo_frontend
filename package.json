@@ -5,10 +5,11 @@
   "main": "eslint.config.js",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "test": "echo \"Error: no test specified\" && exit 1",
-    "format": "prettier --write ."
+    "test": "node tests/smoke.test.mjs",
+    "format": "prettier --write .",
+    "typecheck": "tsc -p tsconfig.app.json --noEmit"
   },
   "keywords": [],
   "author": "",
@@ -23,13 +24,17 @@
     "postcss": "^8.5.10",
     "prettier": "^3.8.3",
     "tailwindcss": "^3.4.3",
+    "typescript": "^5.9.3",
     "vite": "^8.0.10"
   },
   "dependencies": {
+    "@maplibre/maplibre-gl-leaflet": "^0.1.4",
+    "@react-leaflet/core": "^3.0.0",
     "@vitejs/plugin-react": "^6.1.0",
     "ionicons": "^8.0.13",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.9.0",
+    "maplibre-gl": "^5.24.0",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
     "react-hot-toast": "^2.6.0",

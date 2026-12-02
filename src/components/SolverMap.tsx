@@ -26,12 +26,12 @@ import {
   Polyline,
   Popup,
   Tooltip,
-  TileLayer,
   LayersControl,
   useMap,
 } from "react-leaflet";
 
 import L from "leaflet";
+import { MapLibreTileLayer } from "./MapLibreTileLayer";
 
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
@@ -184,6 +184,18 @@ function stopPinIcon(color: string, sequence: number | null): L.DivIcon {
   return icon;
 }
 
+const pickupLocationIcon = L.divIcon({
+  className: "map-pin-wrapper",
+  html: `<svg class="pickup-location-pin" viewBox="0 0 28 36" width="28" height="36" aria-hidden="true">
+    <path d="M14 34S2 23 2 14a12 12 0 1 1 24 0c0 9-12 20-12 20Z" fill="#10e0a1" stroke="#062236" stroke-width="2"/>
+    <circle cx="14" cy="14" r="4.5" fill="#062236"/>
+  </svg>`,
+  iconSize: [28, 36],
+  iconAnchor: [14, 35],
+  popupAnchor: [0, -33],
+  tooltipAnchor: [0, -18],
+});
+
 const plainDotCache = new Map<string, L.DivIcon>();
 
 /** Pre-results order dot — no route to number it against yet. */
@@ -272,6 +284,24 @@ const DEFAULT_ZOOM = 15;
 const MAX_NUMBERED_BADGES = 150;
 
 const { BaseLayer } = LayersControl;
+
+/** Keep tiles and overlays aligned when the results panel changes the map size. */
+function MapResizeObserver() {
+  const map = useMap();
+  useEffect(() => {
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => map.invalidateSize({ pan: false }));
+    });
+    observer.observe(map.getContainer());
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [map]);
+  return null;
+}
 
 /** All points currently on the map — depot + orders — used for fit-bounds. */
 function allPoints(depot: Node | null, orders: Node[]): LatLng[] {
@@ -787,10 +817,8 @@ export default function SolverMap({
         // real coordinates through the animation.
         style={{ width: "100%", height: "100%" }}
       >
-        {/* Basemaps come from config.ts — MapTiler for Street/Dark (vector-
-            rendered, so real tiles all the way to z22) and Esri for Satellite.
-            `bottomright` matches the Comparison project's map, and keeps the
-            switcher clear of the fit/fullscreen controls at top-left. */}
+        <MapResizeObserver />
+        {/* OpenFreeMap styles, matching Flux. */}
         <LayersControl position="bottomright">
           {BASEMAPS.map((layer, index) => (
             <BaseLayer
@@ -798,11 +826,9 @@ export default function SolverMap({
               name={layer.name}
               checked={index === startingBasemap}
             >
-              <TileLayer
-                url={layer.url}
+              <MapLibreTileLayer
+                styleUrl={layer.styleUrl}
                 attribution={layer.attribution}
-                maxZoom={layer.maxZoom}
-                maxNativeZoom={layer.maxNativeZoom}
               />
             </BaseLayer>
           ))}
@@ -953,7 +979,7 @@ export default function SolverMap({
           />
         ))}
 
-        {/* Orders — plain dots before a solve, numbered stop badges after.
+        {/* Orders — location pins before a solve, numbered stop badges after.
             Once a rider is selected, every other rider's stops drop out of
             the map entirely (same treatment as their routes) instead of
             just fading. */}
@@ -970,7 +996,7 @@ export default function SolverMap({
             (selectedIdx !== null && hit?.vehicleIdx === selectedIdx);
 
           const icon = !hasResults
-            ? plainDotIcon("#10e0a1")
+            ? pickupLocationIcon
             : hit
               ? numbered
                 ? stopPinIcon(hit.color, hit.sequence)
@@ -980,6 +1006,8 @@ export default function SolverMap({
           return (
             <Marker
               key={order.id}
+              title={`Pickup ${orderLabel(order.id)}`}
+              alt={`Pickup ${orderLabel(order.id)}`}
               position={[order.lat, order.lng]}
               icon={icon}
               opacity={1}
@@ -1003,7 +1031,7 @@ export default function SolverMap({
                     </span>
                   ))}
               </Tooltip>
-              <Popup>
+              <Popup className="solvermap-popup">
                 <div className="map-popup">
                   <strong>{orderLabel(order.id)}</strong>
                   <span>
@@ -1039,7 +1067,7 @@ export default function SolverMap({
                 every route starts and ends here
               </span>
             </Tooltip>
-            <Popup>
+            <Popup className="solvermap-popup">
               <div className="map-popup">
                 <strong>Depot</strong>
                 <span>

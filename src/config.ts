@@ -1,5 +1,5 @@
 export const APP_CONFIG = {
-  APP_NAME: "CVRP Demo",
+  APP_NAME: "Path Demo",
 
   DEFAULT_CENTER: {
     lat: 12.9716,
@@ -10,11 +10,11 @@ export const APP_CONFIG = {
 
   MIN_VEHICLES: 1,
 
-  MAX_VEHICLES: 20,
+  MAX_VEHICLES: 50,
 
   MIN_PICKUPS: 1,
 
-  MAX_PICKUPS: 30,
+  MAX_PICKUPS: 500,
 
   API_TIMEOUT: 30000,
 
@@ -125,93 +125,47 @@ export const OSRM_CONFIG: OsrmConfig = {
 export interface BasemapLayer {
   id: string;
   name: string;
-  url: string;
+  styleUrl: string;
   attribution: string;
-  maxZoom: number;
-  maxNativeZoom?: number;
 }
-
-export const MAPTILER_KEY: string = import.meta.env.VITE_MAPTILER_KEY ?? "";
 
 export const MAP_MAX_ZOOM = 22;
 
-const MAPTILER_ATTRIBUTION =
-  '<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noreferrer">&copy; MapTiler</a> ' +
-  '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">&copy; OpenStreetMap contributors</a>';
+const OPENFREEMAP_ATTRIBUTION =
+  '<a href="https://openfreemap.org">OpenFreeMap</a> ' +
+  '&copy; <a href="https://www.openmaptiles.org/">OpenMapTiles</a> ' +
+  'Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
-const OSM_ATTRIBUTION =
-  '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors';
-
-const ESRI_ATTRIBUTION =
-  "Tiles &copy; Esri — Source: Esri, Maxar, Earthstar Geographics";
-
-const SATELLITE_URL =
-  "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
-
-function maptilerRasterUrl(style: string): string {
-  return `https://api.maptiler.com/maps/${style}/{z}/{x}/{y}{r}.png?key=${MAPTILER_KEY}`;
-}
-
-const STREET_STYLE = import.meta.env.VITE_MAPTILER_STREET_STYLE ?? "dataviz";
-const DARK_STYLE = import.meta.env.VITE_MAPTILER_DARK_STYLE ?? "dataviz-dark";
-
-export const HAS_MAPTILER_KEY = MAPTILER_KEY.trim().length > 0;
-
-const OSM_FALLBACK: BasemapLayer = {
-  id: "street",
-  name: "Street",
-  url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
-  attribution: OSM_ATTRIBUTION,
-  maxZoom: MAP_MAX_ZOOM,
-  maxNativeZoom: 19,
-};
-
-if (!HAS_MAPTILER_KEY) {
-  console.warn(
-    "[config] VITE_MAPTILER_KEY is not set — falling back to OpenStreetMap " +
-      "raster tiles. Set the key in .env to restore the MapTiler basemaps.",
-  );
-}
+export const MAP_RASTER_TILE_URL =
+  import.meta.env.VITE_MAP_RASTER_TILE_URL ??
+  "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
 export const DEFAULT_BASEMAP_ID: string =
   import.meta.env.VITE_MAP_DEFAULT_BASEMAP ?? "street";
 
-export const BASEMAPS: BasemapLayer[] = HAS_MAPTILER_KEY
-  ? [
-      {
-        id: "street",
-        name: "Street",
-        url: maptilerRasterUrl(STREET_STYLE),
-        attribution: MAPTILER_ATTRIBUTION,
-        maxZoom: MAP_MAX_ZOOM,
-      },
-      {
-        id: "satellite",
-        name: "Satellite",
-        url: SATELLITE_URL,
-        attribution: ESRI_ATTRIBUTION,
-        maxZoom: MAP_MAX_ZOOM,
-        maxNativeZoom: 19,
-      },
-      {
-        id: "dark",
-        name: "Dark",
-        url: maptilerRasterUrl(DARK_STYLE),
-        attribution: MAPTILER_ATTRIBUTION,
-        maxZoom: MAP_MAX_ZOOM,
-      },
-    ]
-  : [
-      OSM_FALLBACK,
-      {
-        id: "satellite",
-        name: "Satellite",
-        url: SATELLITE_URL,
-        attribution: ESRI_ATTRIBUTION,
-        maxZoom: MAP_MAX_ZOOM,
-        maxNativeZoom: 19,
-      },
-    ];
+export const BASEMAPS: BasemapLayer[] = [
+  {
+    id: "street",
+    name: "Street",
+    styleUrl: import.meta.env.VITE_MAP_LIBERTY_STYLE_URL ??
+      "https://tiles.openfreemap.org/styles/liberty",
+    attribution: OPENFREEMAP_ATTRIBUTION,
+  },
+  {
+    id: "muted",
+    name: "Muted",
+    styleUrl: import.meta.env.VITE_MAP_POSITRON_STYLE_URL ??
+      "https://tiles.openfreemap.org/styles/positron",
+    attribution: OPENFREEMAP_ATTRIBUTION,
+  },
+  {
+    id: "dark",
+    name: "Dark",
+    styleUrl: import.meta.env.VITE_MAP_DARK_STYLE_URL ??
+      "https://tiles.openfreemap.org/styles/dark",
+    attribution: OPENFREEMAP_ATTRIBUTION,
+  },
+];
 
 export function defaultBasemapIndex(): number {
   const index = BASEMAPS.findIndex((layer) => layer.id === DEFAULT_BASEMAP_ID);

@@ -1,5 +1,4 @@
 // src/components/Topbar.tsx
-import AboutModal from "./AboutModal";
 
 interface TopbarProps {
   isSolving?: boolean;
@@ -20,6 +19,7 @@ export default function Topbar({
   return (
     <header
       className="
+        workspace-topbar
         relative
         h-16
         border-b border-[#13213a]
@@ -63,20 +63,10 @@ export default function Topbar({
             text-white
           "
         >
-          CVRP Comparison DEMO
+          Path Demo
         </h1>
 
-        <p
-          className="
-            mt-1
-            text-[11px]
-            tracking-[0.18em]
-            uppercase
-            text-[#64748b]
-          "
-        >
-          Greedy vs Google OR-Tools vs EulerQ Quantum-Inspired · Bengaluru Routing
-        </p>
+
       </div>
 
       {/* ===================================== */}

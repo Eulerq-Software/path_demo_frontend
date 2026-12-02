@@ -250,7 +250,7 @@
    Tooltips & popups
 ───────────────────────────────────────────────────────────── */
 
-.leaflet-tooltip.solvermap-tooltip {
+.solver-map-shell .leaflet-tooltip.solvermap-tooltip {
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -313,7 +313,7 @@
   color: var(--map-warn);
 }
 
-.leaflet-popup-content-wrapper {
+.solver-map-shell .solvermap-popup .leaflet-popup-content-wrapper {
   background: rgba(6, 16, 34, 0.98);
   color: var(--map-text);
   border: 1px solid var(--map-panel-border);
@@ -321,13 +321,13 @@
   box-shadow: 0 10px 34px rgba(0, 0, 0, 0.6);
 }
 
-.leaflet-popup-content {
+.solver-map-shell .solvermap-popup .leaflet-popup-content {
   margin: 10px 14px;
   font-size: 12px;
   line-height: 1.5;
 }
 
-.leaflet-popup-tip {
+.solver-map-shell .solvermap-popup .leaflet-popup-tip {
   background: rgba(6, 16, 34, 0.98);
   border: 1px solid var(--map-panel-border);
 }
@@ -783,4 +783,30 @@
   .leaflet-overlay-pane path {
     transition: none;
   }
+}
+/* Match Flux's styles when WebGL is unavailable. */
+.solver-map-shell .raster-map-dark {
+  filter: invert(0.9) hue-rotate(180deg) saturate(0.6);
+}
+.solver-map-shell .raster-map-muted {
+  filter: saturate(0.35) contrast(0.95);
+}
+
+.pickup-location-pin {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 3px 3px rgba(2, 13, 36, 0.4));
+  transform-origin: 50% 100%;
+  transition: transform 0.15s ease;
+}
+.leaflet-marker-icon:hover > .pickup-location-pin,
+.leaflet-marker-icon:focus-visible > .pickup-location-pin {
+  transform: translateY(-2px) scale(1.08);
+}
+.solver-map-shell .solvermap-popup a.leaflet-popup-close-button {
+  color: #9db6d6;
+  background: transparent;
+}
+.solver-map-shell .solvermap-popup a.leaflet-popup-close-button:hover {
+  color: #10e0a1;
 }

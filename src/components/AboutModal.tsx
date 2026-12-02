@@ -27,6 +27,9 @@ export default function AboutModal({ onClose }: AboutModalProps) {
       "
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="about-path-title"
         onClick={(e) => e.stopPropagation()}
         className="
           w-full max-w-[760px]
@@ -64,17 +67,18 @@ export default function AboutModal({ onClose }: AboutModalProps) {
             </div>
 
             <div>
-              <h2 className="text-[15px] font-bold text-white leading-tight">
-                About this Demo
+              <h2 id="about-path-title" className="text-[15px] font-bold text-white leading-tight">
+                About Path Demo
               </h2>
               <p className="text-[11px] text-[#4a6080] mt-0.5 tracking-wide">
-                CVRP · Capacitated Vehicle Routing
+                Route optimization · Bengaluru
               </p>
             </div>
           </div>
 
           <button
             onClick={onClose}
+            aria-label="Close About Path Demo"
             className="
               w-8 h-8
               rounded-lg
@@ -92,7 +96,15 @@ export default function AboutModal({ onClose }: AboutModalProps) {
         </div>
 
         <div className="overflow-y-auto px-6 py-5 space-y-7 flex-1">
-          <Section title="What is CVRP?">
+          <Section title="What is Path Demo?">
+            <p className="text-[13.5px] leading-[1.8] text-[#94aac4] mb-3">
+              Path Demo helps you explore pickup routes across Bengaluru and compare
+              three routing solvers on the same set of orders. Generate locations,
+              choose your vehicle capacity, and inspect each rider’s route on the map.
+            </p>
+          </Section>
+
+          <Section title="How routing works">
             <p className="text-[13.5px] leading-[1.8] text-[#94aac4]">
               <span className="font-semibold text-[#cdd9e8]">
                 Capacitated Vehicle Routing Problem (CVRP)
@@ -110,21 +122,18 @@ export default function AboutModal({ onClose }: AboutModalProps) {
 
           <Section title="Solvers Being Compared">
             <div className="space-y-3">
-              <SolverCard accent="orange" label="Naive Solver">
-                A basic routing method used as a starting comparison to show how
-                routes become less efficient when they are not optimized.
+              <SolverCard accent="orange" label="Greedy">
+                Builds routes incrementally using locally efficient choices,
+                providing a fast baseline for comparison.
               </SolverCard>
-
-              <SolverCard accent="amber" label="Greedy Solver">
-                A heuristic-based routing approach that incrementally selects
-                locally optimal assignments to improve route efficiency over the
-                naive baseline.
+              <SolverCard accent="amber" label="Google OR-Tools">
+                Uses routing search to improve vehicle assignments and stop order
+                while respecting capacity and route constraints.
               </SolverCard>
-
-              <SolverCard accent="teal" label="EulerQ Quantum-Inspired">
-                EulerQ's quantum-inspired optimization engine designed to solve
-                large-scale routing problems more efficiently than classical
-                baselines — especially on highly constrained instances.
+              <SolverCard accent="teal" label="EulerQ">
+                Searches for efficient pickup routes while respecting vehicle
+                capacity. Compare its distance, solve time, and rider usage
+                with the other solvers on the same orders.
               </SolverCard>
             </div>
           </Section>
@@ -132,12 +141,15 @@ export default function AboutModal({ onClose }: AboutModalProps) {
           <Section title="Demo Features">
             <ul className="space-y-2">
               {[
-                "Dual-map comparison between baseline and EulerQ solver routes",
-                "Generate Mode for random Bengaluru routing simulations",
-                "Upload Mode supporting Excel-based CVRP datasets",
-                "Automatic Haversine distance matrix generation from coordinates",
-                "Vehicle capacity validation and infeasibility detection",
-                "Exportable Excel result reports with full run reproducibility",
+                "Route Optimization: minimize distance for a fixed fleet of riders",
+                "Minimum Riders: size the fleet for your capacity and available time",
+                "Generate pickup locations across Bengaluru with configurable order weights",
+                "Upload verified Excel, CSV or JSON datasets with your depot, riders and pickup orders",
+                "Compare Greedy, Google OR-Tools, and EulerQ results on one shared map",
+                "Inspect rider routes, numbered stops, and travel direction",
+                "View road geometry, distance, and drive time via OSRM",
+                "Switch between free Street, Muted, and Dark basemaps",
+                "Reorder stops to explore how a different sequence changes a route",
               ].map((item) => (
                 <li
                   key={item}
@@ -150,37 +162,13 @@ export default function AboutModal({ onClose }: AboutModalProps) {
             </ul>
           </Section>
 
-          <Section title="Excel Upload Mode">
+          <Section title="Reading the map">
             <p className="text-[13.5px] leading-[1.8] text-[#94aac4]">
-              Users can upload a structured Excel workbook containing up to
-              three sheets:
+              The home marker is the depot. Location pins show generated pickup
+              points; after a solve, numbered badges show the visiting order for
+              each rider. Hover over a pickup for a quick summary, or click it
+              to see its order details. Select a rider to focus on that route.
             </p>
-            <div className="mt-3 space-y-2">
-              {[
-                [
-                  "Config",
-                  "Required. Defines vehicles, pickups, capacity and load.",
-                ],
-                [
-                  "Distance Matrix",
-                  "Optional. An N×N square matrix where N = 1 + num_pickups.",
-                ],
-                [
-                  "Coordinates",
-                  "Optional alternative. Lat/lng per node; Haversine is computed automatically.",
-                ],
-              ].map(([label, desc]) => (
-                <div
-                  key={label}
-                  className="flex items-start gap-3 text-[13.5px] leading-[1.7]"
-                >
-                  <span className="text-teal-400 font-semibold shrink-0">
-                    {label}
-                  </span>
-                  <span className="text-[#94aac4]">{desc}</span>
-                </div>
-              ))}
-            </div>
           </Section>
         </div>
       </div>

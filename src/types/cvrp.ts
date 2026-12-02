@@ -75,12 +75,14 @@ export interface FleetSizingRequest {
   customers: CustomerIn[];
   solver: BackendSolverName;
   vehicle_capacity: number;
+  /** Minutes, matching the backend travel-time matrix. */
   max_route_time: number;
   config?: SolverConfigIn;
 }
 
 export interface FleetSizingSolveResponse extends SolveResponse {
   num_vehicles: number | null;
+  /** Minutes, matching the backend travel-time matrix. */
   max_route_time: number;
 }
 
@@ -125,6 +127,7 @@ export interface RouteAssignment {
 }
 
 export interface ExcelParseResult {
+  sizingInstance?: FleetSizingInstance;
   nodes: Node[];
   instance: CVRPInstance;
   errors: ValidationError[];

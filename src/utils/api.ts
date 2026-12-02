@@ -106,7 +106,8 @@ function buildSizingRequestBody(
     customers: instance.customers,
     solver,
     vehicle_capacity: instance.vehicleCapacity,
-    max_route_time: instance.maxRouteTimeSeconds,
+    // The backend OSRM matrix and route-time constraints use minutes.
+    max_route_time: instance.maxRouteTimeSeconds / 60,
     config: { ...DEFAULT_CONFIG, ...config },
   };
 }

@@ -342,13 +342,14 @@ export default function CompareDashboard() {
       setActiveMapSolver(null);
 
       setNodes(result.nodes);
-      setInstance(result.instance);
+      setInstance(result.sizingInstance ? null : result.instance);
+      setSizingInstance(result.sizingInstance ?? null);
 
       notifySuccess(
         `Loaded ${result.instance.customers.length} pickup location(s) from file.`,
       );
     },
-    [setInstance, setNodes, resetAll],
+    [setInstance, setSizingInstance, setNodes, resetAll],
   );
 
   // ─────────────────────────────────────────────────────────────
@@ -772,7 +773,8 @@ export default function CompareDashboard() {
       })
     : [];
 
-  const totalOrders = instance?.customers.length ?? 0;
+  const totalOrders =
+    (optimizationMode === "riders" ? sizingInstance : instance)?.customers.length ?? 0;
 
   const solverSummaries = SOLVER_ORDER.map((name) => ({
     key: name,
